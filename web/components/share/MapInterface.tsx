@@ -1,92 +1,96 @@
 "use client";
-import React from "react";
-import { MapContainer, TileLayer, Polygon, Popup, useMap } from "react-leaflet";
 
+import { MapContainer, TileLayer, GeoJSON, useMap } from "react-leaflet";
+import { useEffect, useRef } from "react";
+import L from "leaflet";
 
-// Interface for the component props
-interface MapInterfaceProps {
-  plots: any[];
-  onSelectPlot: (plot: any) => void; // Function to update the sidebar
+interface Props {
+  geoJsonData: any;
+  onSelectPlot: (plot: any) => void;
 }
 
-const formatCoords = (coords: number[][][]) => {
-  return coords[0].map(([lng, lat]) => [lat, lng] as [number, number]);
-};
-
-const FitBounds = ({ plots }: { plots: any[] }) => {
+/* Fit map bounds once when data changes */
+function FitBounds({ data }: { data: any }) {
   const map = useMap();
-  const allCoords = plots.flatMap((p) => formatCoords(p.coordinates));
-  if (allCoords.length > 0) {
-    map.fitBounds(allCoords as any, { padding: [50, 50] });
-  }
-  return null;
-};
 
-const MapInterface = ({ plots, onSelectPlot }: MapInterfaceProps) => {
-  
-  const handlePlotClick = (plot: any) => {
-    // 1. Update the parent state to show details in the sidebar
-    onSelectPlot(plot);
-    
-    // 2. Log for database prep (matching your voucher saving requirement)
-    const payload = {
-      plotNumber: plot.plotNumber,
-      geometry: { type: "MultiPolygon", coordinates: plot.coordinates },
-    };
-    console.log("Plot selected for UI and potential DB save:", payload);
+  useEffect(() => {
+    if (!data?.features?.length) return;
+
+    const layer = L.geoJSON(data);
+    map.fitBounds(layer.getBounds(), { padding: [50, 50] });
+  }, [data, map]);
+
+  return null;
+}
+
+export default function MapInterface({ geoJsonData, onSelectPlot }: Props) {
+  const geoJsonRef = useRef<L.GeoJSON | null>(null);
+
+  /* Style polygons based on status */
+  const styleFeature = (feature: any) => ({
+    color:
+      feature.properties.status === "sold"
+        ? "#ff4d4f"
+        : feature.properties.status === "reserved"
+        ? "#f59e0b"
+        : "#2596be",
+    fillColor:
+      feature.properties.status === "sold"
+        ? "#ff4d4f"
+        : feature.properties.status === "reserved"
+        ? "#f59e0b"
+        : "#2596be",
+    fillOpacity: 0.35,
+    weight: 2,
+  });
+
+  /* Event handlers for each polygon */
+  const onEachFeature = (feature: any, layer: L.Layer) => {
+    const props = feature.properties;
+
+    // CLICK → Send selected plot to parent
+    layer.on("click", () => {
+      onSelectPlot(props);
+      layer.openPopup(); // open popup on click
+    });
+
+    // BIND POPUP
+    layer.bindPopup(`
+      <div style="font-family:sans-serif">
+        <p style="font-weight:900;color:#2596be">Plot #${props.plot_id}</p>
+        <p style="font-size:11px;font-weight:bold;text-transform:uppercase">
+          ${props.status === "sold" ? "🔴 Sold Out" : "🟢 Available"}
+        </p>
+      </div>
+    `);
+
+    // HOVER EFFECTS
+    layer.on("mouseover", (e: any) => {
+      e.target.setStyle({ weight: 3, fillOpacity: 0.7 });
+    });
+    layer.on("mouseout", (e: any) => {
+      geoJsonRef.current?.resetStyle(e.target);
+    });
   };
 
   return (
     <MapContainer
-      center={[-10.6865, 35.5745]}
+      center={[-7.863, 35.656]}
       zoom={18}
       scrollWheelZoom
       className="w-full h-full z-10"
     >
       <TileLayer
-        attribution='&copy; OpenStreetMap'
+        attribution="&copy; OpenStreetMap"
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
-
-      <FitBounds plots={plots} />
-
-      {plots.map((plot) => (
-        <Polygon
-          key={plot.plotNumber}
-          positions={formatCoords(plot.coordinates)}
-          pathOptions={{
-            color: plot.sold ? "#ff4d4f" : "#2596be",
-            fillColor: plot.sold ? "#ff4d4f55" : "#2596be55",
-            weight: 2,
-          }}
-          eventHandlers={{
-            click: () => handlePlotClick(plot),
-            mouseover: (e) => {
-              e.target.setStyle({ 
-                fillColor: plot.sold ? "#ff4d4f88" : "#2596be88",
-                weight: 3 
-              });
-            },
-            mouseout: (e) => {
-              e.target.setStyle({ 
-                fillColor: plot.sold ? "#ff4d4f55" : "#2596be55",
-                weight: 2 
-              });
-            },
-          }}
-        >
-          <Popup>
-            <div className="font-sans">
-              <p className="font-black text-[#2596be]">Plot #{plot.plotNumber}</p>
-              <p className="text-[10px] font-bold uppercase">
-                {plot.sold ? "🔴 Sold Out" : "🟢 Click to Buy"}
-              </p>
-            </div>
-          </Popup>
-        </Polygon>
-      ))}
+      <FitBounds data={geoJsonData} />
+      <GeoJSON
+        data={geoJsonData}
+        style={styleFeature}
+        onEachFeature={onEachFeature}
+        ref={geoJsonRef}
+      />
     </MapContainer>
   );
-};
-
-export default MapInterface;
+}

@@ -3,11 +3,12 @@ import React, { useState, useEffect } from "react";
 import { ChevronDown, User, Mail, Instagram, Twitter, Linkedin } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { usePathname } from "next/navigation";
 
 export default function NavBar() {
   const [isScrolled, setIsScrolled] = useState(false);
   const primaryColor = "#2596be"; // Your primary brand color
-
+const pathname = usePathname();
   useEffect(() => {
     const handleScroll = () => {
       setIsScrolled(window.scrollY > 40);
@@ -15,6 +16,10 @@ export default function NavBar() {
     window.addEventListener("scroll", handleScroll);
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
+
+if (pathname.startsWith('/admin') || pathname.startsWith('/dashboard')) {
+    return null; // Do not render NavBar on admin/dashboard pages
+  }
 
   return (
     <header className="w-full sticky top-0 z-50 font-sans">
